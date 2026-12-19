@@ -44,9 +44,20 @@ A JSON boolean is mandatory. The latest score is counted once per ticket; each s
 - `GET /api/tickets`: priority-ordered latest 200.
 - `GET /api/tickets/1`: ticket detail, retrieved recommendation and activity history.
 - `GET /api/stats`: total, active, escalated, overdue, resolved, resolved_within_sla, feedback_total, feedback_helpful.
+- `GET /api/summary`: aggregate counts by category and priority, without titles, descriptions or ticket IDs.
 - `GET /api/kb`: source article structures (source ID, keywords, steps, escalation).
 - `GET /health`: database-backed liveness response.
 
 400: invalid payload or local-request policy violation. 404: missing endpoint or ticket. 503: SQLite or filesystem error; logs have diagnostic detail. 200/201: success.
 
 No CORS, external integration, authentication or contractual SLA. Run on trusted local loopback only. Do not use real incident or customer data.
+
+## Consulta de indicadores / Operational summary
+
+`GET /api/summary` retorna uma lista de grupos presentes no SQLite, ordenada por prioridade e categoria. Cada grupo contém `category`, `priority`, `total`, `active`, `overdue`, `resolved` e `resolved_within_sla`. Chamados reabertos voltam à contagem de ativos; uma base vazia retorna `[]`.
+
+```sh
+curl http://127.0.0.1:8080/api/summary
+```
+
+No text, IDs or history are included. This aggregation is suitable for a synthetic dashboard exercise, but it is not an anonymization guarantee or a production access control.

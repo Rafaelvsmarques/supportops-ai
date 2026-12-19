@@ -30,6 +30,8 @@ Open **http://127.0.0.1:8080/**. The four sample tickets are synthetic. Without 
 
 ### Retrieval and limitations
 
+Explicit security indicators such as phishing or malware take precedence over routine symptoms. This is a conservative keyword rule, not contextual threat detection; a human should review possible false positives.
+
 The assistant uses an offline, deterministic retrieval pipeline:
 
 1. Normalize Portuguese/English tokens and score knowledge articles (keyword overlap plus a category weight).
@@ -49,6 +51,7 @@ This is a **retrieval-augmented prototype with extractive/template generation**,
 | POST | `/api/tickets/{id}/status` | Validated state transition and reason |
 | POST | `/api/tickets/{id}/feedback` | Latest helpfulness rating and history |
 | GET | `/api/stats` | SLA and operational aggregates |
+| GET | `/api/summary` | Counts by category and priority, no ticket text |
 | GET | `/api/kb` | Synthetic knowledge base |
 
 Example request in Bash:
@@ -69,7 +72,7 @@ python -m unittest discover -s tests -v
 node --check static/app.js  # optional, if Node.js is installed
 ```
 
-Verified in development: **21 Python tests passed** (unit, SQLite persistence and live HTTP integration); JavaScript syntax check passed. The CI workflow and container configuration are supplied but were not executed in the development environment. No coverage or performance claims are made.
+Run the tests to reproduce the classification, SQLite aggregation, state transitions and HTTP checks. Docker is optional; no production availability or performance guarantee is made.
 
 ### Container (optional)
 
@@ -104,10 +107,16 @@ Acesse **http://127.0.0.1:8080/**. Crie chamados exclusivamente fictícios. O ba
 - API JSON e indicadores calculados a partir dos registros locais.
 - Interface responsiva sem dependências de CDN ou ferramentas pagas.
 - Não possui autenticação multiusuário, RBAC, gestão de dados pessoais, integrações externas, SLA contratual, alta disponibilidade, avaliação clínica/jurídica ou blindagem contra ameaças de produção.
-- Resultados de teste reais: 21 testes Python aprovados, mais verificação sintática do JavaScript. Não foram executados testes visuais em navegador, Docker ou CI remota na sessão inicial.
+- Para validar: `python -m unittest discover -s tests -v` e `node --check static/app.js`. A suíte inclui testes de triagem, persistência, SLA, indicadores agregados e HTTP local.
 
 ### Aprendizagem e empregabilidade
 
 Projeto de desenvolvimento assistido por IA que demonstra a implementação de conceitos relevantes a suporte N1/N2, troubleshooting de APIs, operações, resolução de incidentes, Python, SQL e documentação. Não comprova experiência produtiva nessas tecnologias. Consulte [INTERVIEW_GUIDE.md](INTERVIEW_GUIDE.md) e [AI_USAGE.md](AI_USAGE.md).
 
 **Status:** functional MVP / protótipo educacional local. MIT License.
+
+### Indicadores para suporte N2
+
+A consulta `GET /api/summary` agrupa chamados por categoria e prioridade diretamente no SQLite. Permite acompanhar volume, pendências, atrasos e resoluções no SLA sem retornar títulos, descrições ou identificadores. Consulte [API](docs/API.md) para reproduzir.
+
+A classificação prioriza indícios explícitos de segurança e encaminha P1 para revisão humana. Esquecimento de senha, isoladamente, segue para a categoria de acesso. Regras de palavras-chave são heurísticas, não diagnóstico de incidente.

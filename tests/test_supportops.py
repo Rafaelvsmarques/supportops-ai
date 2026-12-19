@@ -19,6 +19,17 @@ class TriageTests(unittest.TestCase):
     def test_security_escalation(self):
         self.assertEqual(classify("Phishing suspeito", "Mensagem estranha", "single"), ("security", "P1"))
 
+    def test_password_reset_is_not_security_incident(self):
+        self.assertEqual(classify("Senha esquecida", "Senha precisa ser redefinida", "single"),
+                         ("account", "P3"))
+
+    def test_explicit_security_signal_overrides_multiple_api_terms(self):
+        title = "Phishing via API"
+        description = "Webhook HTTP 401 403 429 500 503 token timeout"
+        self.assertEqual(classify(title, description, "single"), ("security", "P1"))
+        answer = suggest(title, description, "security")
+        self.assertEqual([s["id"] for s in answer["sources"]], ["KB-004"])
+
     def test_business_impact(self):
         self.assertEqual(classify("App stopped", "The application is down", "organization")[1], "P1")
 
@@ -91,6 +102,32 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(self.store.stats()["overdue"], 0)
         self.assertEqual(self.store.stats()["resolved_within_sla"], 0)
 
+    def test_summary_empty(self):
+        self.assertEqual(self.store.summary_by_category(), [])
+
+    def test_summary_aggregates_without_ticket_text(self):
+        first, second = self.create(), self.create()
+        with self.store.connect() as conn:
+            conn.execute("UPDATE tickets SET due_at=? WHERE id=?",
+                         (iso(now_utc() - timedelta(hours=1)), first["id"]))
+        self.store.transition(second["id"], {"status": "resolved", "note": "Restored service"})
+        self.assertEqual(self.store.summary_by_category(), [{
+            "category": "network", "priority": "P2", "total": 2,
+            "active": 1, "overdue": 1, "resolved": 1, "resolved_within_sla": 1,
+        }])
+        self.store.transition(second["id"], {"status": "open", "note": "Issue recurred"})
+        row = self.store.summary_by_category()[0]
+        self.assertEqual((row["active"], row["resolved"], row["resolved_within_sla"]), (2, 0, 0))
+
+    def test_summary_matches_totals_across_groups(self):
+        self.create()
+        self.store.create({"title": "Malware report", "description": "Suspicious attachment", "impact": "team"})
+        rows = self.store.summary_by_category()
+        overall = self.store.stats()
+        self.assertEqual([r["priority"] for r in rows], ["P1", "P2"])
+        for key in ("total", "active", "overdue", "resolved", "resolved_within_sla"):
+            self.assertEqual(sum(r[key] for r in rows), overall[key])
+
     def test_feedback_is_counted_once(self):
         t = self.create()
         self.store.rate(t["id"], {"helpful": True})
@@ -149,6 +186,14 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(t["status"], "resolved")
         self.assertEqual(self.request(path+"/feedback", {"helpful": True})[1]["feedback"], True)
+
+    def test_http_summary_returns_only_aggregates(self):
+        status, rows = self.request("/api/summary")
+        self.assertEqual(status, 200)
+        self.assertTrue(rows)
+        for row in rows:
+            self.assertEqual(set(row), {"category", "priority", "total", "active", "overdue",
+                                        "resolved", "resolved_within_sla"})
 
     def test_cross_origin(self):
         status, _ = self.request("/api/tickets", {}, {"Origin": "http://example.invalid"})

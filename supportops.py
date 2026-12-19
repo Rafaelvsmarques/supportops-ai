@@ -25,7 +25,7 @@ TRANSITIONS = {
     "resolved": {"open"},
 }
 CATEGORIES = {
-    "security": "phishing ransomware malware compromised ataque vazamento suspeito senha fraud",
+    "security": "phishing ransomware malware compromised ataque vazamento suspeito suspeita fraud fraude",
     "network": "dns vpn wifi wireless rede internet conectividade network connection disconnected",
     "account": "login autenticação authentication senha password acesso mfa bloqueado credentials",
     "api": "api webhook integração integration erro http timeout token 401 403 429 500 503",
@@ -128,6 +128,11 @@ def words(value: str) -> set[str]:
 def classify(title: str, description: str, impact: str) -> tuple[str, str]:
     """Deterministic classification; tie order favors human security review."""
     tokens = words(title + " " + description)
+    # Indícios explícitos de incidente prevalecem sobre sintomas comuns de API ou login.
+    # Uma simples troca de senha, por outro lado, não deve abrir um chamado P1.
+    alertas = words("phishing ransomware malware compromised ataque vazamento fraude fraud")
+    if tokens & alertas:
+        return "security", "P1"
     scores = [(len(tokens & words(v)), k) for k, v in CATEGORIES.items()]
     top = max(score for score, _ in scores)
     category = next((k for score, k in scores if score == top), "other") if top else "other"
@@ -145,6 +150,9 @@ def retrieve(query: str, category: str, limit: int = 2) -> list[dict]:
     tokens = words(query)
     hits = []
     for article in KB:
+        # Em segurança, prefira orientação de contenção autorizada a um runbook genérico.
+        if category == "security" and article["category"] != "security":
+            continue
         overlap = len(tokens & words(article["keywords"]))
         score = overlap + (2 if category == article["category"] else 0)
         if score:
@@ -280,6 +288,25 @@ class Store:
                 "feedback_total": rated["total"], "feedback_helpful": rated["positive"],
             }
 
+    def summary_by_category(self) -> list[dict]:
+        """Contagens agregadas para análise operacional, sem conteúdo dos chamados."""
+        with self.connect() as conn:
+            # Uma mesma referência de tempo para todos os grupos evita divergência no SLA.
+            reference = iso(now_utc())
+            rows = conn.execute("""
+                SELECT category, priority, COUNT(*) AS total,
+                       SUM(CASE WHEN status != 'resolved' THEN 1 ELSE 0 END) AS active,
+                       SUM(CASE WHEN status != 'resolved' AND due_at < ?
+                                THEN 1 ELSE 0 END) AS overdue,
+                       SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved,
+                       SUM(CASE WHEN status = 'resolved' AND resolved_at <= due_at
+                                THEN 1 ELSE 0 END) AS resolved_within_sla
+                FROM tickets
+                GROUP BY category, priority
+                ORDER BY priority, category
+            """, (reference,))
+            return [dict(row) for row in rows]
+
     def demo(self):
         if self.stats()["total"]:
             return
@@ -364,6 +391,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(self.store.list())
                 if path == "/api/stats":
                     return self.send_json(self.store.stats())
+                if path == "/api/summary":
+                    return self.send_json(self.store.summary_by_category())
                 if path == "/api/kb":
                     return self.send_json(KB)
                 if path == "/health":
