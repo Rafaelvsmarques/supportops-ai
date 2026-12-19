@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>SupportOps — Ticket operations</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/">Support<span>Ops</span><small>Incident workspace</small></a>
+    <nav aria-label="Main navigation">
+      <a class="active" href="#queue">Ticket queue</a>
+      <a href="#knowledge">Knowledge base</a>
+      <a href="#new-ticket">Create ticket</a>
+    </nav>
+    <div class="local"><i></i> LOCAL DEMO<span>Synthetic data only</span></div>
+  </aside>
+  <main>
+    <header>
+      <div><p class="eyebrow">Operations / Service desk</p><h1>Ticket operations</h1><p class="subtitle">Triage incidents, review suggested actions and track service levels.</p></div>
+      <a class="primary" href="#new-ticket">+ New ticket</a>
+    </header>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <section class="metrics" aria-label="Service level metrics">
+      <article><span>Active tickets</span><strong id="active">—</strong><small>Open, in progress, escalated</small></article>
+      <article><span>Escalated</span><strong id="escalated">—</strong><small>Awaiting human intervention</small></article>
+      <article><span>SLA breached</span><strong class="warn" id="overdue">—</strong><small>Unresolved and past due</small></article>
+      <article><span>Resolved within SLA</span><strong id="resolved-sla">—</strong><small id="feedback">No feedback</small></article>
+    </section>
+    <div class="workspace">
+      <section class="panel" id="queue">
+        <div class="section-head"><div><h2>Ticket queue</h2><p>Latest 200, ordered by priority.</p></div><button id="refresh" class="secondary" type="button">Refresh</button></div>
+        <label for="filter" class="sr-only">Filter by status</label>
+        <select id="filter"><option value="all">All statuses</option><option value="open">Open</option><option value="in_progress">In progress</option><option value="escalated">Escalated</option><option value="resolved">Resolved</option></select>
+        <div class="table-wrap">
+          <table><thead><tr><th>Ticket</th><th>Priority</th><th>Status</th><th>SLA due</th></tr></thead><tbody id="tickets"></tbody></table>
+        </div>
+        <p id="empty" hidden>No matching tickets.</p>
+      </section>
+      <aside class="panel detail" aria-label="Ticket details" id="detail">
+        <h2>Ticket detail</h2><p>Select a ticket to review the suggested response and history.</p>
+        <div id="detail-body" hidden>
+          <p class="eyebrow" id="ticket-ref"></p><h3 id="ticket-title"></h3><p id="ticket-description"></p>
+          <div id="ticket-meta" class="meta"></div>
+          <section class="recommendation"><p class="eyebrow">Retrieval-grounded assistant</p><p id="suggestion-summary"></p><ol id="suggestion-steps"></ol><p id="suggestion-escalation"></p><div class="source-list" id="suggestion-sources"></div><p class="small muted">Review before acting. No commands are executed automatically.</p><div class="actions"><button class="secondary" id="helpful" type="button">Helpful</button><button class="secondary" id="unhelpful" type="button">Not helpful</button></div><p id="rating" class="small" role="status"></p></section>
+          <form id="status-form"><label for="status">Change status</label><select id="status" required></select><label for="note">Reason / resolution note</label><textarea id="note" required maxlength="500" minlength="3" rows="2"></textarea><button type="submit" class="primary">Save status</button></form>
+          <h3>Activity history</h3><ul id="history" class="timeline"></ul>
+        </div>
+      </aside>
+    </div>
+    <div class="workspace lower">
+      <section class="panel" id="new-ticket">
+        <h2>Create ticket</h2><p>Use fictional incidents; do not include credentials or personal data.</p>
+        <form id="create-form">
+          <label for="title">Incident title</label><input id="title" required minlength="3" maxlength="120" placeholder="e.g. VPN connectivity failure">
+          <label for="description">Description</label><textarea id="description" rows="4" required minlength="5" maxlength="2000" placeholder="Describe symptoms and scope"></textarea>
+          <label for="impact">Business impact</label><select id="impact"><option value="single">Single user</option><option value="team">Team</option><option value="organization">Organization-wide</option></select>
+          <button type="submit" class="primary">Create and classify</button>
+        </form>
+      </section>
+      <section class="panel" id="knowledge">
+        <div class="section-head"><div><h2>Knowledge base</h2><p>Curated synthetic troubleshooting articles.</p></div></div>
+        <div id="articles"></div>
+      </section>
+    </div>
+    <footer>SupportOps · Local development prototype · No paid AI service or external data transfer</footer>
+  </main>
+</body>
+</html>

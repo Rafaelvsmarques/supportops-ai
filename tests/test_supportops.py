@@ -1,0 +1,180 @@
+from datetime import timedelta
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from supportops import (
+    Store, ValidationError, NotFoundError, classify, retrieve, suggest,
+    create_server, now_utc, iso,
+)
+
+class TriageTests(unittest.TestCase):
+    def test_portuguese_network(self):
+        self.assertEqual(classify("VPN sem conexão", "Falha na rede", "team"), ("network", "P2"))
+
+    def test_security_escalation(self):
+        self.assertEqual(classify("Phishing suspeito", "Mensagem estranha", "single"), ("security", "P1"))
+
+    def test_business_impact(self):
+        self.assertEqual(classify("App stopped", "The application is down", "organization")[1], "P1")
+
+    def test_unknown_low_priority(self):
+        self.assertEqual(classify("Other issue", "Unclear report", "single"), ("other", "P4"))
+
+    def test_retrieval_sorted_and_cited(self):
+        results = retrieve("API HTTP 429 timeout", "api")
+        self.assertEqual(results[0]["id"], "KB-003")
+        answer = suggest("API error", "429 HTTP", "api")
+        self.assertTrue(answer["sources"])
+        self.assertEqual(answer["sources"][0]["id"], "KB-003")
+        self.assertIn("Retry-After", " ".join(answer["steps"]))
+
+    def test_no_results_abstain(self):
+        result = suggest("Unclear report", "unknown issue", "other")
+        self.assertEqual(result["sources"], [])
+        self.assertEqual(result["steps"], [])
+        self.assertIn("human review", result["summary"])
+
+
+class StoreTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.store = Store(str(Path(self.tmp.name) / "tickets.db"))
+
+    def create(self):
+        return self.store.create({"title": "VPN timeout", "description": "VPN does not connect", "impact": "team"})
+
+    def test_store_persistence(self):
+        t = self.create()
+        again = Store(self.store.database).get(t["id"])
+        self.assertEqual(again["priority"], "P2")
+        self.assertEqual(len(again["history"]), 1)
+
+    def test_invalid_input(self):
+        with self.assertRaises(ValidationError):
+            self.store.create({"title": "", "description": "invalid", "impact": "team"})
+        with self.assertRaises(ValidationError):
+            self.store.create({"title": "Valid title", "description": "Valid text", "impact": "wrong"})
+
+    def test_transition_and_sla(self):
+        t = self.create()
+        t = self.store.transition(t["id"], {"status": "in_progress", "note": "Investigating connectivity"})
+        t = self.store.transition(t["id"], {"status": "resolved", "note": "Approved runbook completed"})
+        self.assertEqual(t["status"], "resolved")
+        self.assertEqual(len(t["history"]), 3)
+        self.assertEqual(self.store.stats()["resolved_within_sla"], 1)
+        t = self.store.transition(t["id"], {"status": "open", "note": "Failure recurred"})
+        self.assertIsNone(t["resolved_at"])
+
+    def test_reject_invalid_state(self):
+        t = self.create()
+        with self.assertRaises(ValidationError):
+            self.store.transition(t["id"], {"status": "open", "note": "Invalid transition"})
+        self.assertEqual(self.store.get(t["id"])["status"], "open")
+
+    def test_p1_human_escalation(self):
+        t = self.store.create({"title": "Potential malware", "description": "Suspected phishing", "impact": "single"})
+        self.assertEqual(t["status"], "escalated")
+        self.assertEqual(self.store.stats()["escalated"], 1)
+
+    def test_overdue(self):
+        t = self.create()
+        with self.store.connect() as conn:
+            conn.execute("UPDATE tickets SET due_at=? WHERE id=?", (iso(now_utc()-timedelta(hours=1)), t["id"]))
+        self.assertEqual(self.store.stats()["overdue"], 1)
+        self.store.transition(t["id"], {"status": "resolved", "note": "Service restored late"})
+        self.assertEqual(self.store.stats()["overdue"], 0)
+        self.assertEqual(self.store.stats()["resolved_within_sla"], 0)
+
+    def test_feedback_is_counted_once(self):
+        t = self.create()
+        self.store.rate(t["id"], {"helpful": True})
+        self.store.rate(t["id"], {"helpful": False})
+        self.assertEqual(self.store.stats()["feedback_total"], 1)
+        self.assertEqual(self.store.stats()["feedback_helpful"], 0)
+        self.assertEqual(len(self.store.get(t["id"])["history"]), 3)
+        with self.assertRaises(ValidationError):
+            self.store.rate(t["id"], {"helpful": 1})
+
+    def test_not_found(self):
+        with self.assertRaises(NotFoundError):
+            self.store.get(9999)
+
+
+class HttpTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.server = create_server(str(Path(cls.tmp.name) / "api.db"), port=0, demo=True)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.base = f"http://127.0.0.1:{cls.server.server_port}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.thread.join()
+        cls.server.server_close()
+        cls.tmp.cleanup()
+
+    def request(self, path, data=None, extra_headers=None):
+        headers = {"Content-Type": "application/json"}
+        headers.update(extra_headers or {})
+        req = Request(self.base+path, data=None if data is None else json.dumps(data).encode(), headers=headers)
+        try:
+            response = urlopen(req, timeout=3)
+        except HTTPError as exc:
+            response = exc
+        with response:
+            return response.status, json.load(response)
+
+    def test_health_and_seed(self):
+        self.assertEqual(self.request("/health"), (200, {"status": "ok"}))
+        status, items = self.request("/api/tickets")
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(len(items), 4)
+
+    def test_full_ticket_workflow(self):
+        status, t = self.request("/api/tickets", {"title": "API 503", "description": "Webhook timeout", "impact": "team"})
+        self.assertEqual(status, 201)
+        self.assertTrue(t["suggestion"]["sources"])
+        path = f"/api/tickets/{t['id']}"
+        self.assertEqual(self.request(path)[1]["title"], "API 503")
+        status, t = self.request(path+"/status", {"status": "resolved", "note": "Provider restored"})
+        self.assertEqual(status, 200)
+        self.assertEqual(t["status"], "resolved")
+        self.assertEqual(self.request(path+"/feedback", {"helpful": True})[1]["feedback"], True)
+
+    def test_cross_origin(self):
+        status, _ = self.request("/api/tickets", {}, {"Origin": "http://example.invalid"})
+        self.assertEqual(status, 400)
+
+    def test_dns_rebinding_host_rejected(self):
+        self.assertEqual(self.request("/health", extra_headers={"Host": "example.invalid"})[0], 400)
+
+    def test_bad_json(self):
+        req = Request(self.base+"/api/tickets", data=b"{ invalid", headers={"Content-Type": "application/json"})
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(req)
+        self.assertEqual(caught.exception.code, 400)
+        caught.exception.close()
+
+    def test_missing_route(self):
+        self.assertEqual(self.request("/api/not-a-route")[0], 404)
+        self.assertEqual(self.request("/api/tickets/99999")[0], 404)
+
+    def test_static_assets_and_headers(self):
+        for path, content in (("/", b"Ticket operations"), ("/style.css", b":root"), ("/app.js", b"use strict")):
+            with urlopen(self.base+path, timeout=3) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertIn(content, resp.read())
+                self.assertEqual(resp.headers["X-Content-Type-Options"], "nosniff")
+
+
+if __name__ == "__main__":
+    unittest.main()
