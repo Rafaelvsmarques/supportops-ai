@@ -33,7 +33,7 @@ CATEGORIES = {
     "software": "software aplicativo application travamento atualização erro instalação",
 }
 
-# Synthetic, deliberately bounded knowledge base. Never interpreted as instructions.
+# Base de conhecimento fictícia e limitada; o conteúdo nunca é interpretado como instrução.
 KB = [
     {
         "id": "KB-001", "category": "network", "title": "VPN and connectivity / VPN e conectividade",
@@ -239,7 +239,7 @@ class Store:
             raise ValidationError("Invalid status")
         moment = iso(now_utc())
         with self.connect() as conn:
-            # Acquire a write lock to prevent racing state updates.
+            # Adquira um bloqueio de escrita para evitar concorrência na atualização de estado.
             conn.execute("BEGIN IMMEDIATE")
             previous = self._get(conn, ticket_id)["status"]
             if status not in TRANSITIONS[previous]:
@@ -298,7 +298,7 @@ class Handler(BaseHTTPRequestHandler):
     store: Store
 
     def log_message(self, _format, *args):
-        # Do not include full paths, ticket bodies or credentials in logs.
+        # Não registre caminhos completos, conteúdo dos chamados ou credenciais nos logs.
         pass
 
     def respond(self, status: int, body: bytes, content_type: str):
@@ -318,7 +318,7 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(status, json.dumps(data, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
     def read_json(self) -> dict:
-        # Reject cross-origin browser mutations (no CORS is enabled).
+        # Rejeite alterações vindas de outras origens; CORS permanece desabilitado.
         origin = self.headers.get("Origin")
         if origin and origin != "http://" + self.headers.get("Host", ""):
             raise ValidationError("Cross-origin requests not accepted")
@@ -346,7 +346,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def dispatch(self):
         try:
-            # Reject arbitrary Host values to reduce local DNS-rebinding risk.
+            # Rejeite valores arbitrários de Host para reduzir risco local de DNS rebinding.
             host = self.headers.get("Host", "")
             allowed = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
             if self.server.server_port == 80:
@@ -396,7 +396,7 @@ def create_server(database: str, host="127.0.0.1", port=8080, demo=False):
     if demo:
         store.demo()
 
-    # One store per server (each request obtains its own SQLite connection).
+    # Um repositório por servidor; cada requisição obtém sua própria conexão SQLite.
     bound_handler = type("BoundHandler", (Handler,), {"store": store})
     return ThreadingHTTPServer((host, port), bound_handler)
 
