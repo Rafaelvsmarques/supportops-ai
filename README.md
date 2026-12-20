@@ -1,4 +1,11 @@
 # SupportOps AI
+
+[Guia em português](#português) · [English](#english) · [Código](supportops.py) · [Testes](tests/)
+
+### Do relato do usuário à decisão de suporte
+
+Execute `python supportops.py --demo` e acompanhe como o impacto do incidente orienta a prioridade e o prazo. Em seguida, confira qual artigo embasa a orientação e quando o chamado precisa de uma pessoa da equipe.
+
 **Local-first service desk · Explainable incident triage · Retrieval-grounded guidance**
 
 A functional portfolio prototype for N1/N2 technical support: turn reported symptoms and business impact into a prioritized ticket, consult a curated knowledge base, escalate critical reports to a human, and track resolution against an explicit SLA. This is a development and learning project, not a production helpdesk.
