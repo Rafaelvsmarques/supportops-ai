@@ -1,5 +1,7 @@
 from datetime import timedelta
 import json
+import http.client
+import socket
 import tempfile
 import threading
 import unittest
@@ -208,6 +210,32 @@ class HttpTests(unittest.TestCase):
             urlopen(req)
         self.assertEqual(caught.exception.code, 400)
         caught.exception.close()
+
+    def test_invalid_unicode_rejected_without_creating_ticket(self):
+        previous = self.request("/api/stats")[1]["total"]
+        status, response = self.request("/api/tickets", {
+            "title": "Invalid \ud800 ticket", "description": "VPN timeout", "impact": "team"
+        })
+        self.assertEqual(status, 400)
+        self.assertIn("title", response["error"])
+        self.assertEqual(self.request("/api/stats")[1]["total"], previous)
+
+    def test_truncated_request_body_does_not_create_ticket(self):
+        previous = self.request("/api/stats")[1]["total"]
+        body = b'{"title":"Network","description":"VPN failed","impact":"team"}'
+        host = f"127.0.0.1:{self.server.server_port}"
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=3) as client:
+            headers = (f"POST /api/tickets HTTP/1.0\r\nHost: {host}\r\n"
+                       f"Content-Type: application/json\r\nContent-Length: {len(body) + 5}\r\n\r\n")
+            client.sendall(headers.encode("ascii") + body)
+            client.shutdown(socket.SHUT_WR)
+            response = http.client.HTTPResponse(client)
+            response.begin()
+            try:
+                self.assertEqual(response.status, 400)
+            finally:
+                response.close()
+        self.assertEqual(self.request("/api/stats")[1]["total"], previous)
 
     def test_missing_route(self):
         self.assertEqual(self.request("/api/not-a-route")[0], 404)

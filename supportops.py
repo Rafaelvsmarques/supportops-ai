@@ -178,6 +178,10 @@ def clean_str(data: dict, key: str, maximum: int, minimum: int = 1) -> str:
     raw = data.get(key)
     if not isinstance(raw, str) or not minimum <= len(raw.strip()) <= maximum:
         raise ValidationError(f"{key} must contain {minimum}–{maximum} characters")
+    try:
+        raw.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValidationError(f"{key} must contain valid Unicode text") from exc
     return raw.strip()
 
 
@@ -358,8 +362,11 @@ class Handler(BaseHTTPRequestHandler):
         if not 1 <= size <= 16384:
             raise ValidationError("Request body must be 1–16384 bytes")
         try:
-            data = json.loads(self.rfile.read(size))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raw = self.rfile.read(size)
+            if len(raw) != size:
+                raise ValidationError("Incomplete request body")
+            data = json.loads(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
             raise ValidationError("Malformed JSON") from exc
         if not isinstance(data, dict):
             raise ValidationError("JSON object required")
