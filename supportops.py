@@ -361,12 +361,14 @@ class Handler(BaseHTTPRequestHandler):
             raise ValidationError("Invalid body length") from exc
         if not 1 <= size <= 16384:
             raise ValidationError("Request body must be 1–16384 bytes")
+        raw = self.rfile.read(size)
+        if len(raw) != size:
+            raise ValidationError("Incomplete request body")
+        # PT-BR: Inteiros JSON acima do limite do Python também levantam ValueError.
+        # EN: JSON integers above Python's conversion limit also raise ValueError.
         try:
-            raw = self.rfile.read(size)
-            if len(raw) != size:
-                raise ValidationError("Incomplete request body")
             data = json.loads(raw)
-        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        except (ValueError, RecursionError) as exc:
             raise ValidationError("Malformed JSON") from exc
         if not isinstance(data, dict):
             raise ValidationError("JSON object required")
@@ -387,7 +389,10 @@ class Handler(BaseHTTPRequestHandler):
                 allowed.update({"127.0.0.1", "localhost"})
             if host not in allowed:
                 raise ValidationError("Only local Host headers are accepted")
-            path = urlsplit(self.path).path
+            try:
+                path = urlsplit(self.path).path
+            except ValueError as exc:
+                raise ValidationError("Invalid request target") from exc
             if self.command == "GET":
                 static = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
                           "/app.js": ("app.js", "application/javascript")}

@@ -211,6 +211,31 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, 400)
         caught.exception.close()
 
+    def test_oversized_json_integer_rejected_without_creating_ticket(self):
+        previous = self.request("/api/stats")[1]["total"]
+        body = (b'{"title":"Network","description":"VPN failed",'
+                b'"impact":"team","unexpected":' + b"9" * 5000 + b"}")
+        req = Request(self.base + "/api/tickets", data=body,
+                      headers={"Content-Type": "application/json"})
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(req, timeout=3)
+        with caught.exception as response:
+            self.assertEqual(response.code, 400)
+            self.assertEqual(json.load(response), {"error": "Malformed JSON"})
+        self.assertEqual(self.request("/api/stats")[1]["total"], previous)
+
+    def test_malformed_request_target_returns_json_error(self):
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=3) as client:
+            host = f"127.0.0.1:{self.server.server_port}"
+            client.sendall(f"GET http://[ HTTP/1.0\r\nHost: {host}\r\n\r\n".encode("ascii"))
+            response = http.client.HTTPResponse(client)
+            try:
+                response.begin()
+                self.assertEqual(response.status, 400)
+                self.assertEqual(json.load(response), {"error": "Invalid request target"})
+            finally:
+                response.close()
+
     def test_invalid_unicode_rejected_without_creating_ticket(self):
         previous = self.request("/api/stats")[1]["total"]
         status, response = self.request("/api/tickets", {
