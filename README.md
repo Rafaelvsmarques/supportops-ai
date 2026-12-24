@@ -1,6 +1,6 @@
 # SupportOps AI
 
-[Guia em português](#português) · [English](#english) · [Código](supportops.py) · [Testes](tests/)
+[Executar](#execução) · [Guia em português](#português) · [English](#english) · [Código](supportops.py) · [Testes](tests/)
 
 ### Do relato do usuário à decisão de suporte
 
@@ -9,6 +9,17 @@ Execute `python supportops.py --demo` e acompanhe como o impacto do incidente or
 **Local-first service desk · Explainable incident triage · Retrieval-grounded guidance**
 
 A functional portfolio prototype for N1/N2 technical support: turn reported symptoms and business impact into a prioritized ticket, consult a curated knowledge base, escalate critical reports to a human, and track resolution against an explicit SLA. This is a development and learning project, not a production helpdesk.
+
+**Visão geral:** laboratório de suporte N1/N2 com triagem de chamados, busca lexical em base de conhecimento, SLA demonstrativo e revisão humana de incidentes críticos. Sem chamadas a LLM ou APIs pagas.
+
+```mermaid
+flowchart LR
+  A[Relato do usuário] --> B[Triagem por categoria e impacto]
+  B --> C[Prioridade e meta de SLA]
+  C --> D[Busca lexical e orientação citada]
+  D --> E[Revisão humana e histórico]
+  E --> F[(SQLite)]
+```
 
 ## English
 
@@ -127,3 +138,5 @@ Projeto de desenvolvimento assistido por IA que demonstra a implementação de c
 A consulta `GET /api/summary` agrupa chamados por categoria e prioridade diretamente no SQLite. Permite acompanhar volume, pendências, atrasos e resoluções no SLA sem retornar títulos, descrições ou identificadores. Consulte [API](docs/API.md) para reproduzir.
 
 A classificação prioriza indícios explícitos de segurança e encaminha P1 para revisão humana. Esquecimento de senha, isoladamente, segue para a categoria de acesso. Regras de palavras-chave são heurísticas, não diagnóstico de incidente.
+
+**Evolução aberta / Open enhancement:** [integração opcional de modelo local — issue #1](https://github.com/Rafaelvsmarques/supportops-ai/issues/1). A busca lexical atual funciona sem modelo generativo; a integração futura não é apresentada como entregue.
