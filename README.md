@@ -140,3 +140,7 @@ A consulta `GET /api/summary` agrupa chamados por categoria e prioridade diretam
 A classificação prioriza indícios explícitos de segurança e encaminha P1 para revisão humana. Esquecimento de senha, isoladamente, segue para a categoria de acesso. Regras de palavras-chave são heurísticas, não diagnóstico de incidente.
 
 **Evolução aberta / Open enhancement:** [integração opcional de modelo local — issue #1](https://github.com/Rafaelvsmarques/supportops-ai/issues/1). A busca lexical atual funciona sem modelo generativo; a integração futura não é apresentada como entregue.
+
+### Experimento opcional de modelo local
+
+[local_model.py](local_model.py) acrescenta uma opção CLI desabilitada por padrão para seleção de fonte entre artigos recuperados. `python local_model.py --self-test` (4 testes locais aprovados, modelo simulado). `python local_model.py "DNS" "VPN connection" --impact team` mantém o baseline; `--model NOME_INSTALADO` usa exclusivamente Ollama local em 127.0.0.1:11434, com limite de contexto, saída e timeout. Não baixa modelos. Respostas fora do esquema e referências não listadas voltam ao baseline; os passos vêm dos artigos, não do LLM, e exigem revisão humana. O modelo real e a avaliação rotulada ainda não foram executados; issue #1 permanece aberta.
